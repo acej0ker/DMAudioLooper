@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Spike 0: Spotify seek test</title>
+    <link rel="stylesheet" href="/spikes/spike-0/spike.css" />
+  </head>
+  <body>
+    <h1>Spike 0: Spotify seek test</h1>
+    <p>
+      Procedure: <code>spikes/spike-0/README.md</code>. Embed player test:
+      <a href="/spikes/spike-0/embed.html">embed.html</a>.
+    </p>
+
+    <fieldset>
+      <legend>1. Sign in</legend>
+      <label
+        >Client ID <input id="client-id" size="34" autocomplete="off"
+      /></label>
+      <button id="connect">Connect Spotify</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>2. Device</legend>
+      <button id="start-session" disabled>Start session</button>
+      <p id="now-playing">Not connected.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>3. Loop test</legend>
+      <label>Start <input id="loop-start" value="0:30.000" size="9" /></label>
+      <label>End <input id="loop-end" value="0:40.000" size="9" /></label>
+      <button id="next-10s" disabled>Use next 10 s</button>
+      <br />
+      <label
+        >Passes <input id="passes" type="number" value="100" min="1" max="1000"
+      /></label>
+      <label
+        >Seek lead (ms)
+        <input id="seek-lead" type="number" value="0" min="0" max="700"
+      /></label>
+      <button id="run" disabled>Run</button>
+      <button id="stop" disabled>Stop</button>
+      <button id="download" disabled>Download JSON</button>
+      <p id="progress"></p>
+      <table>
+        <thead>
+          <tr>
+            <th>Measure (ms)</th>
+            <th>n</th>
+            <th>median</th>
+            <th>p95</th>
+            <th>min</th>
+            <th>max</th>
+          </tr>
+        </thead>
+        <tbody id="stats"></tbody>
+      </table>
+    </fieldset>
+
+    <p id="status" role="status"></p>
+    <script type="module" src="/spikes/spike-0/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 52rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+fieldset {
+  margin-bottom: 1rem;
+}
+
+label {
+  margin-right: 1rem;
+}
+
+th,
+td {
+  padding: 0.2rem 0.6rem;
+  text-align: right;
+}
+
+th:first-child,
+td:first-child {
+  text-align: left;
+}
