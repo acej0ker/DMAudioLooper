@@ -38,6 +38,7 @@ src/
   ui/           React: views/, components/, hooks/
   lib/          Small shared helpers: branded time types, Result, time formatting
 tests/e2e/      Playwright tests
+spikes/         Throwaway experiments (Spike 0). Not app code; deleted once results are in the TDD
 docs/           TDD and other docs
 ```
 
