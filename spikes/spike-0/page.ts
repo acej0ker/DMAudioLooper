@@ -52,12 +52,23 @@ export function sleep(ms: number): Promise<void> {
   });
 }
 
-function readInteger(id: string, min: number, max: number): number | undefined {
-  const value = Number(inputById(id).value);
+export function parseInteger(
+  text: string,
+  min: number,
+  max: number,
+): number | undefined {
+  if (text.trim() === "") return undefined; // Number("") is 0
+  const value = Number(text);
   return Number.isInteger(value) && value >= min && value <= max
     ? value
     : undefined;
 }
+
+const readInteger = (
+  id: string,
+  min: number,
+  max: number,
+): number | undefined => parseInteger(inputById(id).value, min, max);
 
 export function readLoopSettings(): Result<LoopSettings, string> {
   const startMs = parseTimestamp(inputById("loop-start").value);
@@ -112,5 +123,8 @@ export function downloadJson(fileName: string, data: unknown): void {
   link.href = url;
   link.download = fileName;
   link.click();
-  URL.revokeObjectURL(url);
+  // Revoking at once can cancel a download the browser starts asynchronously.
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 10_000);
 }

@@ -1,6 +1,6 @@
 # Spike 0: measure Spotify seeks
 
-A throwaway experiment (TDD §16). It answers whether looping by seeking sounds acceptable on Spotify, and gives numbers for the design. Delete this folder and `callback.html` once the results are recorded in the TDD.
+A throwaway experiment (TDD §16). It answers whether looping by seeking sounds acceptable on Spotify, and gives numbers for the design. Delete this folder and `callback.html` once the results are recorded in the TDD. If no other tests exist by then, add `--passWithNoTests` back to the `test` script in `package.json`, or CI will fail.
 
 **What it measures:**
 

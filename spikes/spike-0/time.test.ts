@@ -32,6 +32,11 @@ describe("formatTimestamp", () => {
     expect(formatTimestamp(trackMs(8_000))).toBe("0:08.000");
   });
 
+  it("rounds to whole milliseconds before carrying into minutes", () => {
+    expect(formatTimestamp(trackMs(59_999.6))).toBe("1:00.000");
+    expect(formatTimestamp(trackMs(1_234.4))).toBe("0:01.234");
+  });
+
   it("round-trips with parseTimestamp", () => {
     expect(formatTimestamp(parseTimestamp("3:07.250") ?? trackMs(0))).toBe(
       "3:07.250",

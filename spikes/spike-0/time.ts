@@ -30,7 +30,8 @@ export function parseTimestamp(text: string): TrackMs | undefined {
 }
 
 export function formatTimestamp(ms: TrackMs): string {
-  const minutes = Math.floor(ms / 60_000);
-  const seconds = ((ms % 60_000) / 1000).toFixed(3).padStart(6, "0");
+  const wholeMs = Math.round(ms);
+  const minutes = Math.floor(wholeMs / 60_000);
+  const seconds = ((wholeMs % 60_000) / 1000).toFixed(3).padStart(6, "0");
   return `${String(minutes)}:${seconds}`;
 }

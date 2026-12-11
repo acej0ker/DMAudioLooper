@@ -59,14 +59,18 @@ type Run =
       readonly kind: "landing";
       readonly pass: number;
       readonly seekCalledMs: PerfMs;
-      readonly latenessMs: number;
+      readonly latenessMs: number | undefined;
     };
+
+interface Landing {
+  readonly delayMs: number;
+  readonly offsetMs: number;
+}
 
 interface PassRecord {
   readonly pass: number;
-  readonly latenessMs: number;
-  readonly landing:
-    { readonly delayMs: number; readonly offsetMs: number } | undefined;
+  readonly latenessMs: number | undefined; // undefined: the boundary had already passed, so no timer ran
+  readonly landing: Landing | undefined;
 }
 
 function readUpdate(event: unknown): Update | undefined {
@@ -124,13 +128,16 @@ async function main(): Promise<void> {
   let previous: Anchor | undefined;
   let lastDurationMs = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let landingTimer: ReturnType<typeof setTimeout> | undefined;
   let records: PassRecord[] = [];
   let scatterMs: number[] = [];
   let updateIntervalsMs: number[] = [];
 
   const showStats = (): void => {
     renderStats(stats, {
-      "Timer lateness": records.map((record) => record.latenessMs),
+      "Timer lateness": records.flatMap((record) =>
+        record.latenessMs === undefined ? [] : [record.latenessMs],
+      ),
       "Seek landing delay": records.flatMap((record) =>
         record.landing ? [record.landing.delayMs] : [],
       ),
@@ -145,6 +152,7 @@ async function main(): Promise<void> {
 
   const finish = (message: string): void => {
     clearTimeout(timer);
+    clearTimeout(landingTimer);
     state = { kind: "idle" };
     run.disabled = false;
     stop.disabled = true;
@@ -152,10 +160,51 @@ async function main(): Promise<void> {
     report(message);
   };
 
-  const seekToStart = (pass: number, latenessMs: number): void => {
+  const completeLanding = (landing: Landing | undefined): void => {
+    if (state.kind !== "landing" || !settings) return;
+    clearTimeout(landingTimer);
+    const { pass, latenessMs } = state;
+    if (pass > 0) {
+      records.push({ pass, latenessMs, landing });
+      console.info("Spike 0 embed pass", { pass, latenessMs, ...landing });
+      showStats();
+    }
+    if (pass >= settings.passes) {
+      finish("Done. Download the JSON.");
+      return;
+    }
+    state = { kind: "waiting", pass: pass + 1 };
+  };
+
+  const seekToStart = (pass: number, latenessMs: number | undefined): void => {
     if (!controller || !settings) return;
     state = { kind: "landing", pass, seekCalledMs: nowMs(), latenessMs };
     controller.seek(settings.startMs / 1000);
+    // Updates can stop after a seek, so the timeout can't rely on them.
+    landingTimer = setTimeout(() => {
+      report(
+        "A seek didn't land within 2 s. If the player stopped, press play.",
+      );
+      completeLanding(undefined);
+    }, LANDING_TIMEOUT_MS);
+  };
+
+  const scheduleJump = (anchor: Anchor): void => {
+    clearTimeout(timer);
+    if (state.kind !== "waiting" || !settings || anchor.paused) return;
+    const fireAtMs = perfMs(
+      anchor.receivedAtMs +
+        (settings.endMs - anchor.positionMs) -
+        settings.seekLeadMs,
+    );
+    const waitMs = fireAtMs - nowMs();
+    const pass = state.pass;
+    timer = setTimeout(
+      () => {
+        seekToStart(pass, waitMs < 0 ? undefined : nowMs() - fireAtMs);
+      },
+      Math.max(0, waitMs),
+    );
   };
 
   const onUpdate = (event: unknown): void => {
@@ -188,53 +237,37 @@ async function main(): Promise<void> {
     }
     previous = anchor;
     if (!settings) return;
-    const { startMs, endMs, passes, seekLeadMs } = settings;
 
-    if (state.kind === "landing") {
-      const elapsedMs = anchor.receivedAtMs - state.seekCalledMs;
-      const landed =
-        Math.abs(anchor.positionMs - startMs) < LANDING_TOLERANCE_MS;
-      if (!landed && elapsedMs < LANDING_TIMEOUT_MS) return;
-      if (state.pass > 0) {
-        const landing = landed
-          ? { delayMs: elapsedMs, offsetMs: anchor.positionMs - startMs }
-          : undefined;
-        records.push({
-          pass: state.pass,
-          latenessMs: state.latenessMs,
-          landing,
+    switch (state.kind) {
+      case "idle":
+        return;
+      case "landing": {
+        const offsetMs = anchor.positionMs - settings.startMs;
+        if (Math.abs(offsetMs) >= LANDING_TOLERANCE_MS) return;
+        completeLanding({
+          delayMs: anchor.receivedAtMs - state.seekCalledMs,
+          offsetMs,
         });
-        console.info("Spike 0 embed pass", {
-          pass: state.pass,
-          latenessMs: state.latenessMs,
-          ...landing,
-        });
-        showStats();
-      }
-      if (state.pass >= passes) {
-        finish("Done. Download the JSON.");
+        scheduleJump(anchor);
         return;
       }
-      state = { kind: "waiting", pass: state.pass + 1 };
+      case "waiting":
+        scheduleJump(anchor);
+        return;
+      default: {
+        const unreachable: never = state;
+        throw new Error(`Unknown run state: ${JSON.stringify(unreachable)}`);
+      }
     }
-
-    if (state.kind !== "waiting" || anchor.paused) return;
-    clearTimeout(timer);
-    const fireAtMs = perfMs(
-      anchor.receivedAtMs + (endMs - anchor.positionMs) - seekLeadMs,
-    );
-    const pass = state.pass;
-    timer = setTimeout(
-      () => {
-        seekToStart(pass, nowMs() - fireAtMs);
-      },
-      Math.max(0, fireAtMs - nowMs()),
-    );
   };
 
   onClick(
     buttonById("load"),
     async () => {
+      if (state.kind !== "idle") {
+        report("Stop the run before loading another track.");
+        return;
+      }
       uri = toTrackUri(inputById("track-link").value);
       if (uri === undefined) {
         report("That doesn't look like a Spotify track link.");
@@ -258,6 +291,10 @@ async function main(): Promise<void> {
       const read = readLoopSettings();
       if (!read.ok) {
         report(read.error);
+        return;
+      }
+      if (lastDurationMs > 0 && read.value.endMs > lastDurationMs) {
+        report("The loop end is past the end of the track.");
         return;
       }
       settings = read.value;

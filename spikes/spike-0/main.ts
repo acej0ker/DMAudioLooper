@@ -45,7 +45,7 @@ interface Landing {
 
 interface PassRecord {
   readonly pass: number;
-  readonly latenessMs: number;
+  readonly latenessMs: number | undefined; // undefined: the boundary had already passed, so no timer ran
   readonly landing: Landing | undefined;
 }
 
@@ -154,7 +154,7 @@ async function waitForBoundary(
   settings: LoopSettings,
   scatterMs: number[],
   isStopped: () => boolean,
-): Promise<number | undefined> {
+): Promise<{ readonly latenessMs: number | undefined } | undefined> {
   let previous: Anchor | undefined;
   while (!isStopped()) {
     const sample = await readSample(player);
@@ -178,8 +178,9 @@ async function waitForBoundary(
       await sleep(POLL_MS);
       continue;
     }
+    if (waitMs < 0) return { latenessMs: undefined };
     await sleep(waitMs);
-    return nowMs() - fireAtMs;
+    return { latenessMs: nowMs() - fireAtMs };
   }
   return undefined;
 }
@@ -217,13 +218,13 @@ async function runLoop(
   await player.seek(settings.startMs);
   await sleep(SETUP_SETTLE_MS);
   for (let pass = 1; pass <= settings.passes; pass++) {
-    const latenessMs = await waitForBoundary(
+    const boundary = await waitForBoundary(
       player,
       settings,
       scatterMs,
       isStopped,
     );
-    if (latenessMs === undefined)
+    if (boundary === undefined)
       return isStopped()
         ? "Stopped."
         : "Playback stopped or moved to another device.";
@@ -234,6 +235,7 @@ async function runLoop(
       settings.startMs,
       seekCalledMs,
     );
+    const { latenessMs } = boundary;
     records.push({ pass, latenessMs, landing });
     console.info("Spike 0 pass", { pass, latenessMs, ...landing });
     onPass();
@@ -292,7 +294,7 @@ async function main(): Promise<void> {
     async () => {
       await player.activateElement();
       next10s.disabled = false;
-      run.disabled = false;
+      run.disabled = flags.running;
       report(
         "Session started. In your Spotify app, choose DM Audio Looper as the device and play your test track.",
       );
@@ -311,6 +313,10 @@ async function main(): Promise<void> {
         Math.ceil((estimatePosition(latest.anchor, nowMs()) + 2000) / 1000) *
           1000,
       );
+      if (startMs + 10_000 > latest.durationMs) {
+        report("Too close to the end of the track. Pick an earlier point.");
+        return;
+      }
       inputById("loop-start").value = formatTimestamp(startMs);
       inputById("loop-end").value = formatTimestamp(trackMs(startMs + 10_000));
     },
@@ -321,7 +327,9 @@ async function main(): Promise<void> {
   const progress = byId("progress");
   const showStats = (): void => {
     renderStats(stats, {
-      "Timer lateness": records.map((record) => record.latenessMs),
+      "Timer lateness": records.flatMap((record) =>
+        record.latenessMs === undefined ? [] : [record.latenessMs],
+      ),
       "Seek landing delay": records.flatMap((record) =>
         record.landing ? [record.landing.delayMs] : [],
       ),
@@ -339,6 +347,10 @@ async function main(): Promise<void> {
       const settings = readLoopSettings();
       if (!settings.ok) {
         report(settings.error);
+        return;
+      }
+      if (latest && settings.value.endMs > latest.durationMs) {
+        report("The loop end is past the end of the track.");
         return;
       }
       records = [];
