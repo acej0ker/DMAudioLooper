@@ -85,7 +85,7 @@ Set **Seek lead** to Run 1's **Seek landing delay** median, rounded. Then repeat
 This checks whether Spotify's embed player could replace the developer-app setup (TDD R6). It needs no Client ID.
 
 1. In the same browser, sign in at <https://open.spotify.com>.
-2. Open <http://127.0.0.1:5173/spikes/spike-0/embed.html>. Paste the same track's link (**Share → Copy song link**) and click **Load**.
+2. Open <http://127.0.0.1:5173/spikes/spike-0/embed.html>. The track link is prefilled with our test track. If you used a different track in Runs 1 and 2, paste its link instead (**Share → Copy song link**). Click **Load**.
 3. Press play inside the embedded player. Check the info line: **full track** or **preview**.
 4. Set the same span, 20 passes and seek lead 0, then click **Run**. Record and measure a few gaps as in step 7.
 5. Click **Download JSON**.
